@@ -5,7 +5,11 @@ namespace Greenlight.EdgeLightClient;
 /// <param name="StripAlpha">How strongly to draw the strip, 0–1. Folds together the changeover and the pulse.</param>
 /// <param name="BeaconReveal">How far out of the edge the hazard light is, 0 (put away) to 1 (fully out). Already eased.</param>
 /// <param name="BeaconTurn">Where the light's reflector is pointing, in turns: 0 to the left, 0.25 straight at you, 0.5 to the right, 0.75 away.</param>
-public readonly record struct EdgeFrame(StripState Shown, double StripAlpha, double BeaconReveal, double BeaconTurn);
+/// <param name="Claude">A light for each Claude Code session, or null to give the build the whole strip.</param>
+/// <param name="IsFlashLit">Whether the sessions waiting on you are in the lit half of their flash.</param>
+public readonly record struct EdgeFrame(
+    StripState Shown, double StripAlpha, double BeaconReveal, double BeaconTurn,
+    IReadOnlyList<ClaudeLight>? Claude, bool IsFlashLit);
 
 /// <summary>
 /// The strip's behaviour, with no drawing in it: which colour is showing, how deep into a
@@ -33,11 +37,15 @@ public sealed class EdgeScene
     /// <summary>One revolution of the reflector. An old rotating beacon is not quick.</summary>
     private static readonly TimeSpan BeaconRevolution = TimeSpan.FromSeconds(1.4);
 
+    /// <summary>Half a second lit and half a second dark, the same as Greenlight's crosswalk.</summary>
+    private static readonly TimeSpan Flash = TimeSpan.FromSeconds(1);
+
     private StripState _target = StripState.Off;
 
     private double _phase;    // where in the breath, in turns
     private double _breath;   // 0..1, how much of the pulse is applied
     private double _slide;    // 0..1, the beacon's slide before easing
+    private double _flash;    // where in the flash, in turns
 
     /// <summary>What Greenlight said. Setting it starts a changeover; <see cref="Shown"/> catches up.</summary>
     public StripState State
@@ -62,6 +70,15 @@ public sealed class EdgeScene
 
     /// <summary>Whether a broken pipeline brings the hazard light out.</summary>
     public bool BeaconEnabled { get; set; } = true;
+
+    /// <summary>
+    /// What each Claude Code session is doing, in the order to show them, or null when Greenlight
+    /// has nothing to say about Claude.
+    /// </summary>
+    public IReadOnlyList<ClaudeLight>? Claude { get; set; }
+
+    /// <summary>Whether <see cref="Claude"/> gets its third of the strip.</summary>
+    public bool ShowClaude { get; set; } = true;
 
     /// <summary>How deep the pulse goes, 0–1. See <see cref="EdgeConfig.PulseAmount"/>.</summary>
     public double PulseAmount { get; set; } = 0.6;
@@ -96,11 +113,20 @@ public sealed class EdgeScene
         AdvanceChangeover(dt);
         AdvanceBreath(dt);
         AdvanceBeacon(dt);
+        AdvanceFlash(dt);
     }
 
     /// <summary>What to draw right now.</summary>
     public EdgeFrame Frame() =>
-        new(Shown, Fade * (1 - PulseAmount * Pulse), BeaconReveal, BeaconTurn);
+        new(Shown, Fade * (1 - PulseAmount * Pulse), BeaconReveal, BeaconTurn,
+            ShowClaude ? Claude : null, _flash < 0.5);
+
+    private void AdvanceFlash(double dt) =>
+        // Parked lit while nobody is waiting, so a new one is seen at once — and so that a strip
+        // with nothing to flash has nothing to repaint.
+        _flash = ShowClaude && Claude?.Contains(ClaudeLight.NeedsYou) == true
+            ? (_flash + dt / Flash.TotalSeconds) % 1
+            : 0;
 
     private void AdvanceChangeover(double dt)
     {

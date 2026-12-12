@@ -1,6 +1,3 @@
-using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
-
 namespace Greenlight.EdgeLightClient;
 
 /// <summary>A rectangle in physical screen pixels.</summary>
@@ -8,6 +5,9 @@ public readonly record struct PixelBox(int X, int Y, int Width, int Height)
 {
     public bool IsEmpty => Width <= 0 || Height <= 0;
 }
+
+/// <summary>Part of the strip's length, measured from its start: the left, or the top.</summary>
+public readonly record struct Stretch(double Start, double Length);
 
 /// <summary>
 /// Where the strip and the hazard light go, worked out from the screen, the edge and the
@@ -52,28 +52,29 @@ public static class EdgeLayout
         };
     }
 
+    /// <summary>How much of the strip is Claude's, when there is anything to say about it.</summary>
+    private const double ClaudeShare = 1.0 / 3;
+
+    /// <summary>The dark between one session and the next, so that they can be counted.</summary>
+    private const double ClaudeGap = 6;
+
+    /// <summary>The build's part of a strip that Claude has the first third of.</summary>
+    public static Stretch BesideClaude(double length) => new(length * ClaudeShare, length * (1 - ClaudeShare));
+
+    /// <summary>
+    /// The first third, shared out evenly. Each session is followed by a gap, the last one too:
+    /// a white one would otherwise run straight into the build's color.
+    /// </summary>
+    public static IEnumerable<Stretch> Claude(double length, int sessions)
+    {
+        var each = length * ClaudeShare / Math.Max(1, sessions);
+
+        // With a great many of them the gaps shrink too, rather than leave nothing but gaps.
+        var gap = Math.Min(ClaudeGap, each / 4);
+
+        for (var i = 0; i < sessions; i++) yield return new Stretch(i * each, each - gap);
+    }
+
     private static int Along(int start, int length, int size, double entry) =>
         start + (int)Math.Round(Math.Max(0, length - size) * entry);
-}
-
-/// <summary>The primary monitor, in physical pixels.</summary>
-/// <remarks>
-/// The primary rather than the one the mouse is on or the virtual screen: a strip is a fixed
-/// thing along a fixed edge, and the primary is the one edge everybody has.
-/// </remarks>
-[SupportedOSPlatform("windows")]
-internal static class PrimaryScreen
-{
-    private const int SmCxScreen = 0;
-    private const int SmCyScreen = 1;
-
-    [DllImport("user32.dll")]
-    private static extern int GetSystemMetrics(int nIndex);
-
-    public static PixelBox Bounds()
-    {
-        var cx = GetSystemMetrics(SmCxScreen);
-        var cy = GetSystemMetrics(SmCyScreen);
-        return cx > 0 && cy > 0 ? new PixelBox(0, 0, cx, cy) : new PixelBox(0, 0, 1280, 720);
-    }
 }

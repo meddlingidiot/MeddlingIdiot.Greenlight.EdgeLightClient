@@ -13,7 +13,23 @@ public enum StripState
     Red,
 }
 
-/// <summary>Which edge of the primary monitor the strip runs along.</summary>
+/// <summary>What one Claude Code session is doing, as its piece of the strip shows it.</summary>
+public enum ClaudeLight
+{
+    /// <summary>Open, with nothing going on. Faint white.</summary>
+    Idle,
+
+    /// <summary>Working. Steady orange.</summary>
+    Busy,
+
+    /// <summary>Stopped until you answer it. Flashing orange.</summary>
+    NeedsYou,
+
+    /// <summary>Finished, and it is your turn. White.</summary>
+    Done,
+}
+
+/// <summary>Which edge of the monitor the strip runs along.</summary>
 public enum ScreenEdge
 {
     Top,
@@ -77,8 +93,26 @@ public sealed class EdgeConfig
     /// <summary>A broken pipeline. Also the colour of the hazard light's glass.</summary>
     public string WhenRed { get; set; } = "#FF4E3C";
 
-    /// <summary>Which edge of the primary monitor the strip runs along.</summary>
+    /// <summary>
+    /// Claude working, and flashing while it waits on you. Orange and white like Greenlight's own
+    /// crosswalk, because green, amber and red are about builds and nothing else.
+    /// </summary>
+    public string ClaudeOrange { get; set; } = "#FF8A3D";
+
+    /// <summary>Claude finished, and faintly, Claude open with nothing going on.</summary>
+    public string ClaudeWhite { get; set; } = "#FFFFFF";
+
+    /// <summary>
+    /// Give the first third of the strip to Claude Code. Nothing changes where Greenlight has
+    /// nothing to say about it: the whole strip is the build's then, as it always was.
+    /// </summary>
+    public bool ShowClaude { get; set; } = true;
+
+    /// <summary>Which edge of the monitor the strip runs along.</summary>
     public ScreenEdge Edge { get; set; } = ScreenEdge.Top;
+
+    /// <summary>A strip on every attached monitor, rather than on the primary one alone.</summary>
+    public bool AllMonitors { get; set; }
 
     /// <summary>
     /// How thick the strip is, in physical pixels — physical rather than logical because at
@@ -144,6 +178,8 @@ public sealed class EdgeConfig
             loaded.WhenGreen ??= defaults.WhenGreen;
             loaded.WhenAmber ??= defaults.WhenAmber;
             loaded.WhenRed ??= defaults.WhenRed;
+            loaded.ClaudeOrange ??= defaults.ClaudeOrange;
+            loaded.ClaudeWhite ??= defaults.ClaudeWhite;
             loaded.Beacon ??= defaults.Beacon;
 
             // Clamped on the way in, not only on the way out. The file is hand-editable, and a
@@ -188,7 +224,11 @@ public sealed class EdgeConfig
         WhenGreen = other.WhenGreen;
         WhenAmber = other.WhenAmber;
         WhenRed = other.WhenRed;
+        ClaudeOrange = other.ClaudeOrange;
+        ClaudeWhite = other.ClaudeWhite;
+        ShowClaude = other.ShowClaude;
         Edge = other.Edge;
+        AllMonitors = other.AllMonitors;
         Thickness = other.Thickness;
         Opacity = other.Opacity;
         PulseAmount = other.PulseAmount;

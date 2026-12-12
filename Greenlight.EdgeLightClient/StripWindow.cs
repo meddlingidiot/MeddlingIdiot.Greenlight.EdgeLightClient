@@ -1,12 +1,10 @@
-using System.Diagnostics;
 using System.Runtime.Versioning;
-using Avalonia.Threading;
 
 namespace Greenlight.EdgeLightClient;
 
 /// <summary>
-/// The strip: a line a few pixels deep along one edge of the primary monitor. Owns the frame
-/// loop, the scene, and the hazard light that comes out of it when a pipeline breaks.
+/// The strip on one monitor: a line a few pixels deep along one edge, and the hazard light that
+/// comes out of it when a pipeline breaks. <see cref="EdgeLights"/> tells it when to draw.
 /// </summary>
 /// <remarks>
 /// Two windows rather than one band deep enough for both. The strip is one to five pixels; a
@@ -19,119 +17,65 @@ namespace Greenlight.EdgeLightClient;
 public sealed class StripWindow : FurnitureWindow
 {
     private readonly EdgeConfig _config;
+    private readonly EdgeScene _scene;
     private readonly StripCanvas _canvas;
-    private readonly DispatcherTimer _frames;
-    private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     private BeaconWindow? _beacon;
-    private TimeSpan _lastFrame;
-    private TimeSpan _lastHousekeeping;
-    private PixelBox _screen;
-    private EdgeFrame _drawn;
+    private Monitor _monitor;
 
-    public StripWindow(EdgeConfig config, EdgeScene scene) : base("Greenlight edge light")
+    public StripWindow(EdgeConfig config, EdgeScene scene, Monitor monitor) : base("Greenlight edge light")
     {
         _config = config;
-        Scene = scene;
+        _scene = scene;
+        _monitor = monitor;
 
         _canvas = new StripCanvas(scene, config);
         Content = _canvas;
-
-        // 60fps. Most frames draw nothing new — see OnFrame — but a pulse or a sweeping beacon
-        // that stuttered would be worse than none.
-        _frames = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
-        _frames.Tick += OnFrame;
     }
-
-    public EdgeScene Scene { get; }
 
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        LayOut();
-
-        _lastFrame = _clock.Elapsed;
-        _frames.Start();
+        LayOut(_monitor);
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        _frames.Stop();
         _beacon?.Close();
         _beacon = null;
         base.OnClosed(e);
     }
 
-    /// <summary>
-    /// Take up a setting changed from the tray while the strip is out. All of them can be
-    /// absorbed where it stands: the canvases read the colours each frame, the scene reads the
-    /// rest, and the geometry is simply worked out again.
-    /// </summary>
-    public void ApplyConfig()
+    /// <summary>Put the strip along its edge of a monitor, and the light's square where it enters.</summary>
+    public void LayOut(Monitor monitor)
     {
-        Scene.ShowWhenOff = _config.ShowWhenOff;
-        Scene.PulseAmount = _config.PulseAmount;
-        Scene.BeaconEnabled = _config.Beacon.Enabled;
-        LayOut();
+        _monitor = monitor;
+        Cover(EdgeLayout.Strip(monitor.Bounds, _config.Edge, _config.Thickness));
+        _beacon?.LayOut(monitor);
+    }
 
-        // The frame loop skips repaints when the scene has not changed, and a new colour is
-        // not a change the scene knows about.
+    public void Redraw()
+    {
         _canvas.InvalidateVisual();
         _beacon?.Redraw();
     }
 
-    /// <summary>Put the strip along its edge, and the light's square where it enters. Re-run when the screen changes.</summary>
-    private void LayOut()
+    public void StayOnTop()
     {
-        _screen = PrimaryScreen.Bounds();
-        if (_screen.IsEmpty) return;
-
-        Cover(EdgeLayout.Strip(_screen, _config.Edge, _config.Thickness));
-        _beacon?.LayOut(_screen);
-    }
-
-    private void OnFrame(object? sender, EventArgs e)
-    {
-        var now = _clock.Elapsed;
-        var elapsed = now - _lastFrame;
-        _lastFrame = now;
-
-        // Once a second: re-claim the top of the z-order, and notice if the screen has changed
-        // size. Cheap, and much less code than listening for every way Windows has of
-        // mentioning either.
-        if (now - _lastHousekeeping >= TimeSpan.FromSeconds(1))
-        {
-            _lastHousekeeping = now;
-            KeepOnTop();
-            _beacon?.KeepOnTop();
-
-            if (PrimaryScreen.Bounds() != _screen) LayOut();
-        }
-
-        Scene.Advance(elapsed);
-        ShowOrHideBeacon();
-
-        // Only redraw when something would look different. With no build running and the
-        // pipeline not broken, that is never — and a window repainting sixty times a second to
-        // draw the same two-pixel line is a laptop fan for nothing.
-        var frame = Scene.Frame();
-        if (frame == _drawn) return;
-
-        _drawn = frame;
-        _canvas.InvalidateVisual();
-        _beacon?.Redraw();
+        KeepOnTop();
+        _beacon?.KeepOnTop();
     }
 
     /// <summary>The light's window exists only while the light is out, or on its way in or out.</summary>
-    private void ShowOrHideBeacon()
+    public void ShowOrHideBeacon()
     {
-        if (Scene.IsBeaconOut && _beacon is null)
+        if (_scene.IsBeaconOut && _beacon is null)
         {
-            _beacon = new BeaconWindow(_config, Scene);
-            _beacon.LayOut(_screen);
+            _beacon = new BeaconWindow(_config, _scene);
+            _beacon.LayOut(_monitor);
             _beacon.Show();
         }
-        else if (!Scene.IsBeaconOut && _beacon is not null)
+        else if (!_scene.IsBeaconOut && _beacon is not null)
         {
             _beacon.Close();
             _beacon = null;

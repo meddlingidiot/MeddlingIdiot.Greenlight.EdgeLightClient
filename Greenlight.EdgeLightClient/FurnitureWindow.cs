@@ -46,8 +46,9 @@ public abstract class FurnitureWindow : Window
     /// </remarks>
     protected void Cover(PixelBox box)
     {
-        var scaling = RenderScaling <= 0 ? 1 : RenderScaling;
+        // There first, because arriving on another monitor can change the scaling.
         Position = new PixelPoint(box.X, box.Y);
+        var scaling = RenderScaling <= 0 ? 1 : RenderScaling;
         Width = box.Width / scaling;
         Height = box.Height / scaling;
 

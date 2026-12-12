@@ -13,8 +13,14 @@ across the desk each time it comes round to face you. It goes on turning until t
 fixed, then slides back in. With no Greenlight on the machine at all the strip goes a cold grey:
 a green line on a four-minute-old snapshot would be lying to you.
 
+If your Greenlight follows Claude Code, the **first third** of the strip is Claude's: one piece for
+each session open on this PC, so you can count them. **Orange** is working, **flashing orange** is
+waiting for you to answer something, **white** is finished, and a faint white is open with nothing
+going on. The other two thirds stay the build's. With an older Greenlight, or no Claude Code, the
+build has the whole strip.
+
 The strip is one to five pixels — the point of it is that it is *there* rather than that it is
-*seen*. It can run along any of the four edges of the primary monitor, and the light can come
+*seen*. It can run along any of the four edges, on your primary monitor or on all of them, and the light can come
 in anywhere along that edge, at whatever size you like.
 
 The point of it is what it does **not** have. No Azure DevOps client, no GitHub client, no
@@ -38,7 +44,9 @@ taskbar, the title bar and the scroll bar were all missing. So everything lives 
 in the notification area:
 
 - **Strip on the screen** — take it away and bring it back. Clicking the icon does the same.
-- **Which edge** — top, bottom, left or right of the primary monitor.
+- **Which edge** — top, bottom, left or right of the monitor.
+- **On every monitor** — a strip on each attached monitor, all in step. Off by default, which is the
+  primary monitor alone. Monitors plugged in or taken away are noticed within a second.
 - **How thick** — a hairline, two, three or five pixels. Physical pixels, because at this size
   the difference is the whole strip.
 - **How solid** — how much the strip shows through.
@@ -46,6 +54,8 @@ in the notification area:
   gently, plenty, or all the way out.
 - **The hazard light** — whether it comes out at all, how big it is, and where along the edge
   it enters.
+- **Claude on the first third** — whether Claude Code gets its part of the strip. The top of the
+  menu says the same in words: *Claude: 1 needs you, 2 busy*.
 - **Grey strip when Greenlight is away** — a grey strip rather than none at all. On by
   default, because with it off "Greenlight has stopped" and "the strip has stopped" look
   identical.
@@ -70,7 +80,11 @@ the colour of the hazard light's glass.
   "WhenGreen": "#4BFF86",
   "WhenAmber": "#FFCE42",
   "WhenRed":   "#FF4E3C",
+  "ClaudeOrange": "#FF8A3D",
+  "ClaudeWhite":  "#FFFFFF",
+  "ShowClaude": true,
   "Edge": "Top",
+  "AllMonitors": false,
   "Thickness": 2,
   "Opacity": 1.0,
   "PulseAmount": 0.6,
@@ -90,9 +104,11 @@ should not cost you the whole thing.
 | | |
 |---|---|
 | [`App.cs`](Greenlight.EdgeLightClient/App.cs) | The whole Greenlight integration |
-| [`EdgeScene.cs`](Greenlight.EdgeLightClient/EdgeScene.cs) | Which colour is showing, how deep the pulse is, how far out the light is and where its reflector points. No Avalonia, so it is testable |
-| [`EdgeLayout.cs`](Greenlight.EdgeLightClient/EdgeLayout.cs) | Where the strip and the light go for each edge. Also testable |
-| [`StripWindow.cs`](Greenlight.EdgeLightClient/StripWindow.cs) | The strip, the frame loop, and the light's window coming and going |
+| [`EdgeScene.cs`](Greenlight.EdgeLightClient/EdgeScene.cs) | Which colour is showing, how deep the pulse is, what each Claude session shows, how far out the light is and where its reflector points. No Avalonia, so it is testable |
+| [`EdgeLayout.cs`](Greenlight.EdgeLightClient/EdgeLayout.cs) | Where the strip and the light go for each edge, and how the first third is shared out. Also testable |
+| [`EdgeLights.cs`](Greenlight.EdgeLightClient/EdgeLights.cs) | A strip for each monitor, and the one scene and frame loop behind them all |
+| [`Monitors.cs`](Greenlight.EdgeLightClient/Monitors.cs) | The attached monitors, and which of them get a strip |
+| [`StripWindow.cs`](Greenlight.EdgeLightClient/StripWindow.cs) | The strip on one monitor, and its light's window coming and going |
 | [`BeaconWindow.cs`](Greenlight.EdgeLightClient/BeaconWindow.cs) / [`BeaconCanvas.cs`](Greenlight.EdgeLightClient/BeaconCanvas.cs) | The hazard light: a square just inside the strip, and the drawing that slides into it |
 | [`EdgeTray.cs`](Greenlight.EdgeLightClient/EdgeTray.cs) | The tray icon and its menu |
 | [`EdgeConfig.cs`](Greenlight.EdgeLightClient/EdgeConfig.cs) | The file, and the clamping that keeps a hand edit from producing something you cannot find |

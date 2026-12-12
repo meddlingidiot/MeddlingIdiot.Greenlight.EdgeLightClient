@@ -32,6 +32,7 @@ public sealed class EdgeTray : IDisposable
     private readonly EdgeConfig _config;
     private readonly TrayIcon _tray;
     private readonly NativeMenuItem _status;
+    private readonly NativeMenuItem _claude;
     private readonly NativeMenuItem _running;
     private readonly NativeMenuItem _startup;
 
@@ -40,6 +41,8 @@ public sealed class EdgeTray : IDisposable
         _config = config;
 
         _status = new NativeMenuItem { Header = "Waiting for Greenlight…", IsEnabled = false };
+
+        _claude = new NativeMenuItem { IsEnabled = false, IsVisible = false };
 
         _running = new NativeMenuItem
         {
@@ -120,6 +123,32 @@ public sealed class EdgeTray : IDisposable
             : "Greenlight edge light — off";
     }
 
+    /// <summary>Say what Claude Code is doing in the menu, or nothing at all when nobody knows.</summary>
+    public void ShowClaude(IReadOnlyList<ClaudeLight>? sessions)
+    {
+        _claude.IsVisible = sessions is not null;
+        if (sessions is not null) _claude.Header = Describe(sessions);
+    }
+
+    /// <summary>"Claude: 1 needs you, 2 busy", the ones that want something first.</summary>
+    public static string Describe(IReadOnlyList<ClaudeLight> sessions)
+    {
+        if (sessions.Count == 0) return "Claude: no sessions";
+
+        var counts = new[]
+            {
+                (Light: ClaudeLight.NeedsYou, One: "needs you", More: "need you"),
+                (Light: ClaudeLight.Done, One: "done", More: "done"),
+                (Light: ClaudeLight.Busy, One: "busy", More: "busy"),
+                (Light: ClaudeLight.Idle, One: "idle", More: "idle"),
+            }
+            .Select(s => (Count: sessions.Count(light => light == s.Light), s.One, s.More))
+            .Where(s => s.Count > 0)
+            .Select(s => $"{s.Count} {(s.Count == 1 ? s.One : s.More)}");
+
+        return "Claude: " + string.Join(", ", counts);
+    }
+
     private static string Short(StripState state) => state switch
     {
         StripState.Green => "green",
@@ -144,6 +173,7 @@ public sealed class EdgeTray : IDisposable
     private NativeMenu BuildMenu() =>
     [
         _status,
+        _claude,
         new NativeMenuItemSeparator(),
         _running,
         new NativeMenuItemSeparator(),
@@ -152,6 +182,14 @@ public sealed class EdgeTray : IDisposable
             Edge("Bottom", ScreenEdge.Bottom),
             Edge("Left", ScreenEdge.Left),
             Edge("Right", ScreenEdge.Right)),
+        Check("On every monitor",
+            () => _config.AllMonitors,
+            value =>
+            {
+                _config.AllMonitors = value;
+                Persist();
+                OnConfigChanged?.Invoke();
+            }),
         Submenu("How thick",
             Thickness("A hairline", 1),
             Thickness("Two pixels", 2),
@@ -187,6 +225,14 @@ public sealed class EdgeTray : IDisposable
             Entry("In the middle", 0.5),
             Entry("Three quarters along", 0.75),
             Entry("Near the end", 0.9)),
+        Check("Claude on the first third",
+            () => _config.ShowClaude,
+            value =>
+            {
+                _config.ShowClaude = value;
+                Persist();
+                OnConfigChanged?.Invoke();
+            }),
         Check("Grey strip when Greenlight is away",
             () => _config.ShowWhenOff,
             value =>
@@ -204,7 +250,7 @@ public sealed class EdgeTray : IDisposable
     ];
 
     // ── the settings ──────────────────────────────────────────────────────────
-    // Deliberately not here: the colours. Four hex strings are not something anybody wants to
+    // Deliberately not here: the colors. Six hex strings are not something anybody wants to
     // pick off a menu, so the menu's job there is just to make the file findable.
 
     private NativeMenuItem Edge(string header, ScreenEdge edge) =>
@@ -331,7 +377,7 @@ public sealed class EdgeTray : IDisposable
     private void Persist() => _config.Save();
 
     /// <summary>
-    /// Open <c>edgelight.json</c> in whatever the machine opens JSON with. The four colours are
+    /// Open <c>edgelight.json</c> in whatever the machine opens JSON with. The colors are
     /// the one thing that is not on the menu, so the menu's job there is to make the file
     /// findable.
     /// </summary>

@@ -54,6 +54,48 @@ public class EdgeLayoutTests
         Assert.Equal(0, EdgeLayout.Beacon(Screen, ScreenEdge.Top, 2, 72, -3).X);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(500)]
+    public void ClaudeSessionsShareTheFirstThirdAndLeaveTheRestToTheBuild(int sessions)
+    {
+        var pieces = EdgeLayout.Claude(1920, sessions).ToList();
+        var build = EdgeLayout.BesideClaude(1920);
+
+        Assert.Equal(sessions, pieces.Count);
+        Assert.Equal(0, pieces[0].Start);
+        Assert.Equal(640, build.Start, 6);
+        Assert.Equal(1920, build.Start + build.Length, 6);
+
+        // All the same size, with a gap after each, the last one included.
+        Assert.All(pieces, p => Assert.Equal(pieces[0].Length, p.Length, 6));
+        Assert.True(pieces[0].Length > 0);
+        var ends = pieces.Select(p => p.Start + p.Length);
+        Assert.All(ends.Zip(pieces.Skip(1).Append(build)), p => Assert.True(p.First < p.Second.Start));
+    }
+
+    [Fact]
+    public void OneMonitorUnlessAskedForAllAndThePrimaryComesFirst()
+    {
+        // As Windows can hand them over: the primary anywhere in the list, others left of zero.
+        var left = new Monitor(new PixelBox(-2560, 0, 2560, 1440), 1.5, IsPrimary: false);
+        var primary = new Monitor(Screen, 1, IsPrimary: true);
+
+        Assert.Equal([primary], Monitors.Choose([left, primary], all: false));
+        Assert.Equal([primary, left], Monitors.Choose([left, primary], all: true));
+        Assert.Empty(Monitors.Choose([], all: true));
+    }
+
+    [Fact]
+    public void AStripStaysOnItsOwnMonitor()
+    {
+        var left = new PixelBox(-2560, 200, 2560, 1440);
+
+        Assert.Equal(new PixelBox(-2560, 200, 2560, 2), EdgeLayout.Strip(left, ScreenEdge.Top, 2));
+        Assert.Equal(new PixelBox(-2, 200, 2, 1440), EdgeLayout.Strip(left, ScreenEdge.Right, 2));
+    }
+
     [Fact]
     public void ALightBiggerThanTheScreenStartsAtTheStart()
     {

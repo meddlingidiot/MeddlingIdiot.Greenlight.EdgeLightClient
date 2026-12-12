@@ -4,9 +4,15 @@ using Avalonia.Media;
 
 namespace Greenlight.EdgeLightClient;
 
-/// <summary>Draws the strip: the whole window, one colour, at one alpha.</summary>
+/// <summary>
+/// Draws the strip: the build in one color, at one alpha, and a piece for each Claude Code
+/// session in the first third when there is anything to say about them.
+/// </summary>
 public sealed class StripCanvas : Control
 {
+    /// <summary>How strongly an idle session shows: there to be counted, not to be looked at.</summary>
+    private const double IdleAlpha = 0.35;
+
     private readonly EdgeScene _scene;
     private readonly EdgeConfig _config;
 
@@ -25,14 +31,40 @@ public sealed class StripCanvas : Control
         base.Render(context);
 
         var frame = _scene.Frame();
-        var colour = Palette.Parse(_config.ColourFor(frame.Shown));
+        var length = IsUpright ? Bounds.Height : Bounds.Width;
+
+        Fill(context, _config.ColourFor(frame.Shown), frame.StripAlpha,
+            frame.Claude is null ? new Stretch(0, length) : EdgeLayout.BesideClaude(length));
+
+        if (frame.Claude is null) return;
+
+        foreach (var (light, stretch) in frame.Claude.Zip(EdgeLayout.Claude(length, frame.Claude.Count)))
+            Fill(context, light is ClaudeLight.Busy or ClaudeLight.NeedsYou ? _config.ClaudeOrange : _config.ClaudeWhite,
+                light switch
+                {
+                    ClaudeLight.Idle => IdleAlpha,
+                    ClaudeLight.NeedsYou when !frame.IsFlashLit => 0,
+                    _ => 1,
+                },
+                stretch);
+    }
+
+    private bool IsUpright => _config.Edge is ScreenEdge.Left or ScreenEdge.Right;
+
+    private void Fill(DrawingContext context, string hex, double strength, Stretch stretch)
+    {
+        var colour = Palette.Parse(hex);
 
         // The colour's own alpha, the config's opacity and the scene's fade all stack. A colour
         // written as "#804BFF86" is somebody asking for a quieter green, and they should get it.
-        var alpha = frame.StripAlpha * _config.Opacity * (colour.A / 255.0);
+        var alpha = strength * _config.Opacity * (colour.A / 255.0);
         if (alpha < 0.003) return;
 
-        context.FillRectangle(new SolidColorBrush(Palette.Opaque(colour), alpha), new Rect(Bounds.Size));
+        context.FillRectangle(
+            new SolidColorBrush(Palette.Opaque(colour), alpha),
+            IsUpright
+                ? new Rect(0, stretch.Start, Bounds.Width, stretch.Length)
+                : new Rect(stretch.Start, 0, stretch.Length, Bounds.Height));
     }
 }
 

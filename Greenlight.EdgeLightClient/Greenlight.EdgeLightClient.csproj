@@ -5,7 +5,8 @@
     edge of the screen. Green while everything passes, amber while a pull request wants you,
     red when a pipeline breaks - and on red an old rotating hazard light comes out of the edge
     and sweeps until it is fixed. While a build is running the strip pulses. With no Greenlight
-    on the machine it goes grey.
+    on the machine it goes grey. The first third says what Claude Code is doing, in orange and
+    white, when Greenlight knows.
 
     The point of it is what it does NOT have. No Azure DevOps client, no GitHub client, no
     token, no polling loop - it reads everything from the Greenlight already running on the
@@ -38,7 +39,7 @@
 
   <!-- The SDK and the updater, the same way your own app would take them. -->
   <ItemGroup>
-    <PackageReference Include="MeddlingIdiot.Greenlight.Sdk" Version="1.2.2" />
+    <PackageReference Include="MeddlingIdiot.Greenlight.Sdk" Version="1.3.0" />
     <PackageReference Include="MeddlingIdiot.Velopack" Version="1.2.3" />
   </ItemGroup>
 

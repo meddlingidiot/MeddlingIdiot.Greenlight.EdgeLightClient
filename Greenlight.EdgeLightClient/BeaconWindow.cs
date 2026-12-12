@@ -26,12 +26,12 @@ public sealed class BeaconWindow : FurnitureWindow
     }
 
     /// <summary>Put the square where the light enters. The size in the file is logical; the layout wants physical.</summary>
-    public void LayOut(PixelBox screen)
+    public void LayOut(Monitor monitor)
     {
-        var scaling = RenderScaling <= 0 ? 1 : RenderScaling;
-        var size = (int)Math.Round(_config.Beacon.Size * scaling);
+        // The monitor's scaling, not the window's: the window may not have got there yet.
+        var size = (int)Math.Round(_config.Beacon.Size * monitor.Scaling);
 
-        Cover(EdgeLayout.Beacon(screen, _config.Edge, _config.Thickness, size, _config.Beacon.Entry));
+        Cover(EdgeLayout.Beacon(monitor.Bounds, _config.Edge, _config.Thickness, size, _config.Beacon.Entry));
     }
 
     public void Redraw() => _canvas.InvalidateVisual();

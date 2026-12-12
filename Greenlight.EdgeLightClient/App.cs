@@ -22,7 +22,7 @@ namespace Greenlight.EdgeLightClient;
 public sealed class App : Application
 {
     private GreenlightClient? _greenlight;
-    private StripWindow? _window;
+    private EdgeLights? _strips;
     private EdgeTray? _tray;
     private EdgeConfig _config = new();
 
@@ -34,6 +34,9 @@ public sealed class App : Application
     private StripState _state = StripState.Off;
 
     private bool _building;
+
+    /// <summary>A light for each Claude Code session, or null while Greenlight says nothing about Claude.</summary>
+    private IReadOnlyList<ClaudeLight>? _claude;
 
     public override void Initialize() => Styles.Add(new FluentTheme());
 
@@ -56,13 +59,13 @@ public sealed class App : Application
 
             _tray = new EdgeTray(_config)
             {
-                IsRunning = () => _window is not null,
+                IsRunning = () => _strips is not null,
                 OnSetRunning = running =>
                 {
                     if (running) ShowStrip();
                     else HideStrip();
                 },
-                OnConfigChanged = () => _window?.ApplyConfig(),
+                OnConfigChanged = () => _strips?.ApplyConfig(),
                 OnReloadConfig = ReloadConfig,
                 OnQuit = () => desktop.Shutdown(),
             };
@@ -92,8 +95,15 @@ public sealed class App : Application
         {
             // Anything other than Connected means we have nothing to show, and going grey is
             // more honest than leaving a green strip running on stale data.
-            if (e.Availability != GreenlightAvailability.Connected) Apply(StripState.Off, building: false);
+            if (e.Availability == GreenlightAvailability.Connected) return;
+            Apply(StripState.Off, building: false);
+            ApplyClaude(null);
         };
+
+        // Claude Code comes separately from builds, and from an older Greenlight not at all, in
+        // which case nobody ever takes the first third away from the build.
+        _greenlight.ClaudeChanged += (_, e) =>
+            ApplyClaude(e.Claude?.Sessions.Select(s => Translate(s.State)).ToList());
 
         // Deliberately not awaited and deliberately not guarded: StartAsync returns as soon as the
         // background loop is running, and an absent Greenlight is not an error. The strip sits grey
@@ -103,25 +113,27 @@ public sealed class App : Application
 
     private void ShowStrip()
     {
-        if (_window is not null) return;
+        if (_strips is not null) return;
 
-        _window = new StripWindow(_config, new EdgeScene
+        _strips = new EdgeLights(_config, new EdgeScene
         {
             State = _state,
             IsBuilding = _building,
             ShowWhenOff = _config.ShowWhenOff,
             PulseAmount = _config.PulseAmount,
             BeaconEnabled = _config.Beacon.Enabled,
+            Claude = _claude,
+            ShowClaude = _config.ShowClaude,
         });
 
-        _window.Show();
+        _strips.Show();
         _tray?.ShowState(_state, _building);
     }
 
     private void HideStrip()
     {
-        _window?.Close();
-        _window = null;
+        _strips?.Close();
+        _strips = null;
         _tray?.ShowState(_state, _building);
     }
 
@@ -129,7 +141,7 @@ public sealed class App : Application
     private void ReloadConfig()
     {
         _config.CopyFrom(EdgeConfig.Load());
-        _window?.ApplyConfig();
+        _strips?.ApplyConfig();
     }
 
     private static StripState Translate(GreenlightStatus status) => status switch
@@ -140,20 +152,36 @@ public sealed class App : Application
         _ => StripState.Off,
     };
 
+    private static ClaudeLight Translate(GreenlightClaudeState state) => state switch
+    {
+        GreenlightClaudeState.Busy => ClaudeLight.Busy,
+        GreenlightClaudeState.NeedsYou => ClaudeLight.NeedsYou,
+        GreenlightClaudeState.Done => ClaudeLight.Done,
+        _ => ClaudeLight.Idle,
+    };
+
+    private void ApplyClaude(IReadOnlyList<ClaudeLight>? sessions) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            _claude = sessions;
+            if (_strips is not null) _strips.Scene.Claude = sessions;
+            _tray?.ShowClaude(sessions);
+        });
+
     private void Apply(StripState state, bool building) =>
         Dispatcher.UIThread.Post(() =>
         {
             _state = state;
             _building = building;
 
-            if (_window is not null)
+            if (_strips is not null)
             {
-                _window.Scene.State = state;
+                _strips.Scene.State = state;
 
                 // A build under way makes it pulse rather than recolour: Greenlight's own rule
                 // is that a broken pipeline stays red while it rebuilds, and a strip that went
                 // yellow the moment the fix started would be contradicting it.
-                _window.Scene.IsBuilding = building;
+                _strips.Scene.IsBuilding = building;
             }
 
             _tray?.ShowState(state, building);

@@ -218,4 +218,67 @@ public class EdgeSceneTests
         Assert.False(scene.IsBeaconOut);
         Assert.Equal(StripState.Red, scene.Shown);   // the strip is still red; only the light is gone
     }
+
+    // ── Claude ────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void WithNothingToSayAboutClaudeTheBuildHasTheWholeStrip()
+    {
+        var scene = Lit();
+        Assert.Null(scene.Frame().Claude);
+
+        // No sessions is something to say: the third is still Claude's, and empty.
+        scene.Claude = [];
+        Assert.Empty(scene.Frame().Claude!);
+
+        scene.ShowClaude = false;
+        Assert.Null(scene.Frame().Claude);
+    }
+
+    [Fact]
+    public void OnlyASessionWaitingOnYouFlashes()
+    {
+        var scene = Lit();
+        scene.Claude = [ClaudeLight.Busy, ClaudeLight.Done, ClaudeLight.Idle];
+        var still = scene.Frame();
+        Run(scene, 2);
+        Assert.Equal(still, scene.Frame());     // and nothing is repainted for it
+
+        // Lit first, so it is seen the moment it happens.
+        scene.Claude = [ClaudeLight.Busy, ClaudeLight.NeedsYou];
+        Run(scene, 0.25);
+        Assert.True(scene.Frame().IsFlashLit);
+        Run(scene, 0.5);
+        Assert.False(scene.Frame().IsFlashLit);
+        Run(scene, 0.5);
+        Assert.True(scene.Frame().IsFlashLit);
+
+        // Answered in the dark half, it comes straight back on.
+        Run(scene, 0.5);
+        scene.Claude = [ClaudeLight.Busy, ClaudeLight.Busy];
+        Run(scene, Step);
+        Assert.True(scene.Frame().IsFlashLit);
+    }
+
+    [Fact]
+    public void ABuildUnderWayDoesNotTouchClaude()
+    {
+        var scene = Lit();
+        scene.Claude = [ClaudeLight.Busy];
+        scene.IsBuilding = true;
+        Run(scene, 0.8);
+
+        Assert.True(scene.Frame().StripAlpha < 1);
+        Assert.True(scene.Frame().IsFlashLit);
+        Assert.Equal([ClaudeLight.Busy], scene.Frame().Claude!);
+    }
+
+    [Theory]
+    [InlineData("Claude: no sessions")]
+    [InlineData("Claude: 1 busy", ClaudeLight.Busy)]
+    [InlineData("Claude: 1 needs you, 1 done, 2 busy, 1 idle",
+        ClaudeLight.Busy, ClaudeLight.Idle, ClaudeLight.NeedsYou, ClaudeLight.Busy, ClaudeLight.Done)]
+    [InlineData("Claude: 2 need you", ClaudeLight.NeedsYou, ClaudeLight.NeedsYou)]
+    public void TheMenuCountsThem(string expected, params ClaudeLight[] sessions) =>
+        Assert.Equal(expected, EdgeTray.Describe(sessions));
 }
